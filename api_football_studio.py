@@ -88,17 +88,17 @@ def _outcome_from_label(label):
 
 
 def parse_public_history(html, now=None):
-    """Extrai apenas as linhas do bloco 'Histórico completo' da página pública."""
+    """Extrai as rodadas do bloco público 'Histórico completo'."""
     soup = BeautifulSoup(html, "html.parser")
-    lines = soup.get_text("\n", strip=True).splitlines()
+    page_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
 
-    start = None
-    for index, line in enumerate(lines):
-        if "histórico completo" in line.strip().lower() or "historico completo" in line.strip().lower():
-            start = index + 1
-            break
-    if start is None:
+    marker = re.search(r"histórico completo|historico completo", page_text, flags=re.IGNORECASE)
+    if not marker:
         raise ValueError("O bloco 'Histórico completo' não foi encontrado na página pública.")
+    section = page_text[marker.end():]
+    stop = re.search(r"\bComo calculamos\b", section, flags=re.IGNORECASE)
+    if stop:
+        section = section[:stop.start()]
 
     if now is None:
         now = dt.datetime.now(LOCAL_TZ)
@@ -109,31 +109,21 @@ def parse_public_history(html, now=None):
     parsed = []
     occurrence_by_minute = {}
     source_rank = 0
+    token_pattern = re.compile(
+        r"(?P<date>\b\d{1,2}/\d{1,2}/\d{4}\b)|"
+        r"(?P<hour>\b\d{1,2}):(?P<minute>\d{2})\s+"
+        r"(?P<label>Casa|Visitante|Empate|Home|Away|Tie|Draw)\b",
+        flags=re.IGNORECASE,
+    )
 
-    for raw_line in lines[start:]:
-        line = re.sub(r"\s+", " ", raw_line).strip()
-        if not line:
-            continue
-        lowered = line.lower()
-        if lowered.startswith("como calculamos") or lowered.startswith("jogo responsável") or lowered.startswith("jogo responsavel"):
-            break
-
-        date_match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", line)
-        if date_match:
-            day, month, year = map(int, date_match.groups())
+    for match in token_pattern.finditer(section):
+        if match.group("date"):
+            day, month, year = map(int, match.group("date").split("/"))
             current_date = dt.date(year, month, day)
             continue
 
-        result_match = re.match(
-            r"^(?:\d+\.\s*)?(\d{1,2}):(\d{2})\s+(Casa(?:\s*\(Home\))?|Visitante(?:\s*\(Away\))?|Empate|Home|Away|Tie|Draw)\b",
-            line,
-            flags=re.IGNORECASE,
-        )
-        if not result_match:
-            continue
-
-        hour, minute = int(result_match.group(1)), int(result_match.group(2))
-        outcome = _outcome_from_label(result_match.group(3))
+        hour, minute = int(match.group("hour")), int(match.group("minute"))
+        outcome = _outcome_from_label(match.group("label"))
         if outcome not in OUTCOMES:
             continue
 
@@ -143,7 +133,6 @@ def parse_public_history(html, now=None):
         minute_key = (event_dt.isoformat(timespec="minutes"), outcome)
         occurrence = occurrence_by_minute.get(minute_key, 0)
         occurrence_by_minute[minute_key] = occurrence + 1
-
         stable_key = f"{minute_key[0]}|{outcome}|{occurrence}"
         round_id = hashlib.sha256(stable_key.encode("utf-8")).hexdigest()[:32]
 
