@@ -22,7 +22,7 @@ football_studio_bp = Blueprint("football_studio", __name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.getenv("FOOTBALL_STUDIO_DATA_DIR", os.path.join(BASE_DIR, "dados"))
-TABLE_ID = os.getenv("FOOTBALL_STUDIO_TABLE_ID", "TopCard000000001")
+TABLE_ID = os.getenv("FOOTBALL_STUDIO_TABLE_ID", "").strip()
 GAME_ID = "85be4822dc92885ab10733b363addab169b2ec8c"
 
 _lock = threading.Lock()
