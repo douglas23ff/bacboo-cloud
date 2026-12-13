@@ -105,6 +105,13 @@ def coletar_dados():
 # ==========================================================
 app = Flask(__name__)
 
+# Football Studio is an independent, optional collector.
+from api_football_studio import football_studio_bp, iniciar_coletor
+app.register_blueprint(football_studio_bp)
+if os.getenv("FOOTBALL_STUDIO_WS_URL", "").strip():
+    iniciar_coletor()
+
+
 @app.route("/")
 def home():
     return "🎲 BacBo Cloud – Coleta Simples de CSV"
